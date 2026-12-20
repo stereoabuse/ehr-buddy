@@ -11,9 +11,8 @@
 const MAX_SIGNATURE_IMAGE_BYTES = 2_000_000
 
 /**
- * Leading magic bytes per upload extension. HEIC/HEIF use a variable-offset
- * `ftyp` box that can't be cheaply asserted from a fixed prefix, so they are
- * intentionally absent — callers fall back to extension + size checks for those.
+ * Leading magic bytes per upload extension. HEIC/HEIF have no fixed prefix
+ * (the first four bytes are a box size), so they are checked by isHeifHead.
  */
 export const UPLOAD_MAGIC_BYTES: Record<string, number[][]> = {
   '.pdf': [[0x25, 0x50, 0x44, 0x46]], // %PDF
@@ -22,13 +21,24 @@ export const UPLOAD_MAGIC_BYTES: Record<string, number[][]> = {
   '.jpeg': [[0xff, 0xd8, 0xff]]
 }
 
+const HEIF_BRANDS = new Set([
+  'heic', 'heix', 'heim', 'heis', 'hevc', 'hevx', 'hevm', 'hevs', 'mif1', 'msf1'
+])
+
+/** ISO-BMFF `ftyp` box at offset 4 whose major brand (offset 8) is a HEIF one. */
+export function isHeifHead(head: Uint8Array): boolean {
+  if (head.length < 12) return false
+  const ascii = (from: number): string => String.fromCharCode(...head.subarray(from, from + 4))
+  return ascii(4) === 'ftyp' && HEIF_BRANDS.has(ascii(8))
+}
+
 /**
  * Does the leading byte window match one of the known signatures for `ext`?
- * Returns `true` for extensions we don't byte-check (e.g. heic/heif), matching
- * the "extension + size only" fallback. `head` should already be sliced to the
- * number of bytes actually read.
+ * Returns `true` for extensions we don't byte-check. `head` should already be
+ * sliced to the number of bytes actually read (at least 12 for heic/heif).
  */
 export function headMatchesExtension(head: Uint8Array, ext: string): boolean {
+  if (ext === '.heic' || ext === '.heif') return isHeifHead(head)
   const expected = UPLOAD_MAGIC_BYTES[ext]
   if (!expected) return true
   return expected.some((sig) => sig.every((b, i) => i < head.length && head[i] === b))

@@ -19,6 +19,10 @@ function jpegBuffer(extra = 0): Buffer {
   return Buffer.from([...JPEG_MAGIC, ...new Array(extra).fill(0x00)])
 }
 
+function heifHead(brand: string): Uint8Array {
+  return Uint8Array.from([0x00, 0x00, 0x00, 0x18, ...Buffer.from(`ftyp${brand}`, 'ascii')])
+}
+
 describe('detectImageKind', () => {
   it('detects PNG from its 4-byte magic prefix', () => {
     expect(detectImageKind(pngBuffer())).toBe('png')
@@ -87,12 +91,34 @@ describe('headMatchesExtension', () => {
     expect(headMatchesExtension(Uint8Array.from(JPEG_MAGIC), '.png')).toBe(false)
   })
 
-  it('returns true (passthrough) for unchecked .heic extension', () => {
-    expect(headMatchesExtension(Uint8Array.from([0x00, 0x01]), '.heic')).toBe(true)
+  it('matches a HEIC head (ftyp box with a heic brand)', () => {
+    expect(headMatchesExtension(heifHead('heic'), '.heic')).toBe(true)
   })
 
-  it('returns true (passthrough) for unchecked .heif extension', () => {
-    expect(headMatchesExtension(Uint8Array.from([0x00, 0x01]), '.heif')).toBe(true)
+  it('matches a HEIF head (ftyp box with the mif1 brand)', () => {
+    expect(headMatchesExtension(heifHead('mif1'), '.heif')).toBe(true)
+  })
+
+  it('rejects arbitrary bytes presented as .heic or .heif', () => {
+    expect(headMatchesExtension(Uint8Array.from([0x00, 0x01]), '.heic')).toBe(false)
+    expect(headMatchesExtension(Uint8Array.from([0x00, 0x01]), '.heif')).toBe(false)
+  })
+
+  it('rejects a Windows executable renamed to .heic', () => {
+    const mz = Uint8Array.from([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0])
+    expect(headMatchesExtension(mz, '.heic')).toBe(false)
+  })
+
+  it('rejects a non-HEIF ftyp container (mp4) presented as .heic', () => {
+    expect(headMatchesExtension(heifHead('isom'), '.heic')).toBe(false)
+  })
+
+  it('rejects a HEIC head truncated before the brand', () => {
+    expect(headMatchesExtension(heifHead('heic').subarray(0, 8), '.heic')).toBe(false)
+  })
+
+  it('rejects a PNG head presented as .heic', () => {
+    expect(headMatchesExtension(pngBuffer(8), '.heic')).toBe(false)
   })
 
   it('returns true (passthrough) for a wholly unknown extension', () => {

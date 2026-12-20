@@ -95,11 +95,11 @@ EHR Buddy v1 does not have a login screen, password, or PIN. Anyone who can open
 
 EHR Buddy keeps an audit log to satisfy HIPAA §164.312(b) (audit controls). It records:
 
-- **Views:** opening a client chart, opening a session note, loading the client roster (which also happens on every Dashboard visit), loading a client's session list, loading the Calendar for a date range, and listing or opening uploaded documents
+- **Views:** opening a client chart, opening a session note, loading the client roster (which also happens on every Dashboard visit), loading a client's session list, loading the today-schedule and unpaid lists (Dashboard and Billing), loading a signed note's amendments, loading the Calendar for a date range, and listing or opening uploaded documents
 - **Changes:** every create, update, archive, delete, sign, amendment, and paid/unpaid change
-- **Exports:** superbills, note PDFs, income reports, CSV exports, document downloads, backups, and full archives
+- **Exports:** superbills, note PDFs, income reports, CSV exports (including an export of the audit log itself), document downloads, backups, and full archives
 
-Two reads are deliberately not logged on their own. The Dashboard's today-schedule and unpaid lists (client names, dates, codes, and fees, but never note text) load alongside a logged roster view. A note's amendments load alongside a logged note view. Your own clinician profile is not patient data and is not logged when read.
+Two reads are deliberately not logged. Viewing the audit log on the Activity page is not logged (it would only add noise). Your own clinician profile is not patient data and is not logged when read.
 
 Each entry captures:
 

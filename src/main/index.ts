@@ -6,6 +6,7 @@ import { registerIpcHandlers } from './ipc/handlers'
 import { getDb, closeDb } from './db/connection'
 import { audit } from './audit'
 import { migrateLegacyWindowsUserData } from './migrate-legacy-userdata'
+import { removeStaleArchiveSnapshots } from './archive-snapshots'
 import { IPC } from '../shared/ipc-channels'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -248,6 +249,7 @@ if (!gotLock) {
     }
     if (process.platform === 'darwin') buildMacAppMenu()
     migrateLegacyWindowsUserData()
+    removeStaleArchiveSnapshots(app.getPath('userData'))
     getDb()
     audit('app_start', 'app', null, { version: app.getVersion() })
     registerIpcHandlers()

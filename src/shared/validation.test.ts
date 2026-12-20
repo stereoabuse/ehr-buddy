@@ -5,7 +5,10 @@ import {
   timeSchema,
   cptCodeSchema,
   icd10CodesSchema,
-  signatureImageSchema
+  signatureImageSchema,
+  superbillSchema,
+  reportArgsSchema,
+  auditFilterSchema
 } from '@shared/validation'
 
 /**
@@ -197,5 +200,42 @@ describe('signatureImageSchema', () => {
   it('rejects non-string inputs', () => {
     expect(signatureImageSchema.safeParse(null).success).toBe(false)
     expect(signatureImageSchema.safeParse(undefined).success).toBe(false)
+  })
+})
+
+describe('superbillSchema / reportArgsSchema', () => {
+  it('accepts YYYY-MM-DD dates', () => {
+    const range = { fromDate: '2026-01-01', toDate: '2026-12-31' }
+    expect(superbillSchema.safeParse({ clientId: 'c1', ...range }).success).toBe(true)
+    expect(reportArgsSchema.safeParse({ ...range, includeArchived: true }).success).toBe(true)
+  })
+
+  it('rejects date strings that could alter a default filename', () => {
+    for (const bad of ['..\\..\\evil', '2026-01-01/../x', '2026-1-1', 'x', '']) {
+      expect(
+        superbillSchema.safeParse({ clientId: 'c1', fromDate: bad, toDate: '2026-12-31' }).success
+      ).toBe(false)
+      expect(reportArgsSchema.safeParse({ fromDate: '2026-01-01', toDate: bad }).success).toBe(false)
+    }
+  })
+})
+
+describe('auditFilterSchema', () => {
+  it('accepts an empty filter, valid dates, and cleared ("") date inputs', () => {
+    expect(auditFilterSchema.safeParse({}).success).toBe(true)
+    expect(
+      auditFilterSchema.safeParse({ fromDate: '2026-01-01', toDate: '2026-12-31' }).success
+    ).toBe(true)
+    expect(auditFilterSchema.safeParse({ fromDate: '', toDate: '' }).success).toBe(true)
+  })
+
+  it('rejects malformed dates', () => {
+    expect(auditFilterSchema.safeParse({ fromDate: 'yesterday' }).success).toBe(false)
+    expect(auditFilterSchema.safeParse({ toDate: '2026-12-31T00:00' }).success).toBe(false)
+  })
+
+  it('rejects an unknown entity type and an oversized limit', () => {
+    expect(auditFilterSchema.safeParse({ entity_type: 'secrets' }).success).toBe(false)
+    expect(auditFilterSchema.safeParse({ limit: 100001 }).success).toBe(false)
   })
 })

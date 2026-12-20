@@ -15,6 +15,30 @@ export const idSchema = z.string().min(1)
 export const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected date as YYYY-MM-DD')
 export const timeSchema = z.string().regex(/^\d{2}:\d{2}$/, 'Expected time as HH:MM')
 
+export const superbillSchema = z.object({
+  clientId: z.string().min(1),
+  fromDate: dateSchema,
+  toDate: dateSchema
+})
+
+export const reportArgsSchema = z.object({
+  fromDate: dateSchema,
+  toDate: dateSchema,
+  includeArchived: z.boolean().optional()
+})
+
+// A cleared date input arrives as '', which means "no bound".
+const optionalDateSchema = dateSchema.or(z.literal('')).optional()
+
+export const auditFilterSchema = z.object({
+  fromDate: optionalDateSchema,
+  toDate: optionalDateSchema,
+  entity_type: z
+    .enum(['', 'app', 'client', 'session', 'clinician', 'superbill', 'report', 'backup', 'document'])
+    .optional(),
+  limit: z.number().int().min(1).max(100000).optional()
+})
+
 // CPT/ICD-10 allowlists derived from the shared code tables.
 const CPT_CODE_SET = new Set(CPT_CODES.map((c) => c.code))
 const ICD10_CODE_SET = new Set(ICD10_CODES.map((c) => c.code))

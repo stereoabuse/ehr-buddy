@@ -19,7 +19,10 @@ import {
   timeSchema,
   cptCodeSchema,
   icd10CodesSchema,
-  signatureImageSchema
+  signatureImageSchema,
+  superbillSchema,
+  reportArgsSchema,
+  auditFilterSchema
 } from '../../shared/validation'
 import { headMatchesExtension } from '../../shared/file-magic'
 import { noteHasContent } from '../../shared/structured-note'
@@ -120,12 +123,6 @@ const addAmendmentSchema = z.object({
   body: z.string().trim().min(1, 'Amendment cannot be empty')
 })
 
-const superbillSchema = z.object({
-  clientId: z.string().min(1),
-  fromDate: z.string().min(1),
-  toDate: z.string().min(1)
-})
-
 const dateRangeSchema = z.object({
   fromDate: dateSchema,
   toDate: dateSchema
@@ -133,15 +130,6 @@ const dateRangeSchema = z.object({
 
 const noteExportSchema = z.object({
   sessionId: z.string().min(1)
-})
-
-const auditFilterSchema = z.object({
-  fromDate: z.string().optional(),
-  toDate: z.string().optional(),
-  entity_type: z
-    .enum(['', 'app', 'client', 'session', 'clinician', 'superbill', 'report', 'backup', 'document'])
-    .optional(),
-  limit: z.number().int().min(1).max(100000).optional()
 })
 
 const showItemInFolderSchema = z.string().min(1)
@@ -171,7 +159,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024 // 25 MB
 function assertMagicBytesMatch(filePath: string, ext: string): void {
   const fd = openSync(filePath, 'r')
   try {
-    const head = Buffer.alloc(8)
+    const head = Buffer.alloc(12)
     const bytesRead = readSync(fd, head, 0, head.length, 0)
     if (!headMatchesExtension(head.subarray(0, bytesRead), ext)) {
       throw new Error(`File contents do not match a ${ext} file.`)
@@ -305,8 +293,16 @@ export function registerIpcHandlers(): void {
   })
 
   // ── sessions ────────────────────────────────────────────────
-  ipcMain.handle(IPC.SESSIONS_TODAY, () => sessionsRepo.today())
-  ipcMain.handle(IPC.SESSIONS_UNPAID, () => sessionsRepo.allUnpaid())
+  ipcMain.handle(IPC.SESSIONS_TODAY, () => {
+    const rows = sessionsRepo.today()
+    audit('session_list_view', 'session', null, { scope: 'today', count: rows.length })
+    return rows
+  })
+  ipcMain.handle(IPC.SESSIONS_UNPAID, () => {
+    const rows = sessionsRepo.allUnpaid()
+    audit('session_list_view', 'session', null, { scope: 'unpaid', count: rows.length })
+    return rows
+  })
   ipcMain.handle(IPC.SESSIONS_IN_RANGE, (_e, input: unknown) => {
     const { fromDate, toDate } = dateRangeSchema.parse(input)
     const rows = sessionsRepo.summaryInRange(fromDate, toDate)
@@ -448,7 +444,12 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle(IPC.SESSIONS_LIST_AMENDMENTS, (_e, arg: unknown) => {
-    return sessionsRepo.listAmendments(idSchema.parse(arg))
+    const sessionId = idSchema.parse(arg)
+    const rows = sessionsRepo.listAmendments(sessionId)
+    if (rows.length > 0) {
+      audit('session_view', 'session', sessionId, { scope: 'amendments', count: rows.length })
+    }
+    return rows
   })
 
   // ── superbill ───────────────────────────────────────────────
@@ -481,12 +482,6 @@ export function registerIpcHandlers(): void {
   })
 
   // ── reports ─────────────────────────────────────────────────
-  const reportArgsSchema = z.object({
-    fromDate: z.string().min(1),
-    toDate: z.string().min(1),
-    includeArchived: z.boolean().optional()
-  })
-
   ipcMain.handle(IPC.REPORT_INCOME_PDF, async (_e, input: unknown) => {
     const args = reportArgsSchema.parse(input)
     const path = await generateTaxReport(args)
@@ -518,13 +513,14 @@ export function registerIpcHandlers(): void {
 
   // ── audit log ───────────────────────────────────────────────
   // Reads of the audit log itself are intentionally not audited (would be
-  // either noise or an infinite loop).
+  // either noise or an infinite loop). Exporting it to a file is.
   ipcMain.handle(IPC.AUDIT_LIST, (_e, input: unknown) => {
     return listAudit(auditFilterSchema.parse(input ?? {}))
   })
 
   ipcMain.handle(IPC.AUDIT_CSV, async (_e, input: unknown) => {
     const path = await exportAuditCsv(auditFilterSchema.parse(input ?? {}))
+    if (path) audit('report_csv', 'report', null, { kind: 'audit', path })
     return path ? { path } : null
   })
 
